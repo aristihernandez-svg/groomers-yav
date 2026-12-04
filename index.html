@@ -2179,6 +2179,34 @@ async function setCustomCarRetired(key, retired) {
     toast(retired ? 'Car removed — its records are kept' : '✅ Car is back');
   } catch (e) { console.log('Retire car failed:', e); toast('⚠️ Failed — check connection'); }
 }
+function carCheckinLink(key) { return new URL('crew-access.html?car=' + encodeURIComponent(key), location.href).href; }
+function nfcLinkHtml(key) {
+  return `<div style="display:flex;gap:8px;padding:6px 14px 0">
+    <button onclick="copyCarNfcLink('${key}')" style="flex:1;padding:11px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--glass2);color:var(--t1);font-size:13px;font-weight:700;cursor:pointer">📲 Copy NFC link</button>
+    <button onclick="showNfcHowTo()" style="padding:11px 14px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--glass2);color:var(--t2);font-size:13px;font-weight:700;cursor:pointer">❔ How to</button>
+  </div>`;
+}
+function showNfcHowTo() {
+  const step = (n, title, body) => `<div style="display:flex;gap:10px;margin-bottom:12px"><div style="width:24px;height:24px;border-radius:50%;background:var(--accent-dim);color:var(--accent);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${n}</div>
+    <div style="font-size:13px;color:var(--t2);line-height:1.5"><b style="color:var(--t1)">${title}</b><br>${body}</div></div>`;
+  openModal('📲 Set up a car\'s NFC sticker', `<div style="padding-top:2px">
+    <p style="font-size:13px;color:var(--t2);line-height:1.5;margin:0 0 14px">A sticker in the car opens its check-in page when someone holds their phone near it — like the QR code, without scanning. You need the free <b style="color:var(--t1)">NFC Tools</b> app (iPhone 7 or newer; on Android, turn NFC on in Settings).</p>
+    ${step(1, 'Copy the link', 'On this car\'s page tap <b>📲 Copy NFC link</b>.')}
+    ${step(2, 'Write the sticker', 'NFC Tools → <b>Write</b> → <b>Add a record</b> → <b>URL / URI</b> → paste → OK → <b>Write</b>. Hold the sticker flat on the phone (iPhone: near the top, by the camera; Android: middle of the back) until it says it\'s done. If there\'s a separate "https://" box, paste only what comes after https://.')}
+    ${step(3, 'Test it', 'Hold a phone near the sticker. It must open <b>this car</b> (its name and "Take the car"). If it opens the car list instead, write it again — it can be rewritten until it\'s locked.')}
+    ${step(4, 'Lock it', 'Only once it works: NFC Tools → <b>Other</b> → <b>Lock tag</b> → hold the sticker to the phone. Nobody can change it after that — it can\'t be undone.')}
+    ${step(5, 'Stick it in the car', '<b>Not on metal</b> (it blocks the signal): use glass or plastic — a side window corner, the plastic dash or console, or the key tag. Next to the QR code is ideal, with a small "Tap phone here" label.')}
+    <p style="font-size:12px;color:var(--t3);line-height:1.5;margin:4px 0 0">Spare stickers: if one gets damaged or the car is replaced, write a new one the same way. A new car added in the app gets its own link here too.</p>
+  </div>`, closeModal);
+  document.getElementById('mSave').textContent = 'Got it';
+}
+async function copyCarNfcLink(key) {
+  const link = carCheckinLink(key);
+  try { await navigator.clipboard.writeText(link); toast('📋 Link copied — paste it in NFC Tools'); return; } catch (e) {}
+  // the phone wouldn't copy it: show it so it can be copied by hand
+  openModal('NFC link', `<p style="font-size:13px;color:var(--t2);margin:0 0 8px">Press and hold the link, then Copy.</p><input readonly value="${link}" onfocus="this.select()" style="font-size:13px">`, closeModal);
+  document.getElementById('mSave').textContent = 'Done';
+}
 // ── Link an added car to its Bouncie tracker ──
 // Someone with the company's Bouncie account plugs the tracker into the car and adds it in the Bouncie app; then here
 // they pick it from the trackers no car uses yet (the Worker's /devices). The link is saved on the car's entry
@@ -6980,7 +7008,10 @@ function renderCrewCarsList(el) {
     setBar({title:'Crew Cars', back:'Audits', backFn: backToProcs});
   }
   document.getElementById('fab').style.display='none';
-  let html = '';
+  let html = `<div style="display:flex;align-items:center;justify-content:flex-end;padding:8px 14px 4px">
+    <button onclick="openQrWindow('https://aristihernandez-svg.github.io/groomers-yav/crew-access.html','Crew Car Check-in','Scan to check in with a crew car and report any damage.')"
+      style="background:var(--glass2);border:1px solid var(--border2);border-radius:8px;padding:6px 12px;color:var(--t1);font-size:12px;font-weight:600;cursor:pointer">🔗 QR</button>
+  </div>`;
   if (BOUNCIE_WORKER_URL && S.bouncieSyncFailed) {
     html += `<div style="margin:0 14px 8px;padding:8px 12px;border-radius:8px;background:var(--red-dim);border:1px solid var(--red);color:var(--red);font-size:12px;font-weight:600">
       ⚠️ GPS sync unavailable — odometer/fuel/battery below may be out of date
@@ -7217,6 +7248,14 @@ function carKeySvg(car, out, w = 78) {
 }
 
 function _carEsc(t) { return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// 🔑 Out · Alex · since 08:30  /  🅿 At base — from the car check-in page (crew-access.html)
+function carTripLine(d) {
+  if (d.trip && d.trip.out) {
+    const since = d.trip.outAt ? new Date(d.trip.outAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}) : '';
+    return `<div style="font-size:11px;font-weight:700;color:#F5B041;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🔑 Out · ${_carEsc(d.trip.by)}${since?' · '+since:''}</div>`;
+  }
+  return `<div style="font-size:11px;font-weight:700;color:#4ADE80;margin-top:2px">🅿 At base</div>`;
+}
 // For a car brought back without scanning: one narrow write (only that car's trip fields)
 function markCarReturned(key) {
   const d = carData(key);
@@ -7227,6 +7266,11 @@ function markCarReturned(key) {
   toast('↩️ Marked as back at base');
   if (db) db.collection('crewCarData').doc('all').update({ [key + '.trip.out']: false, [key + '.trip.backAt']: at, [key + '.trip.returnedBy']: '(marked in app)' })
     .catch(e => console.log('markCarReturned failed:', e));
+  // close the same trip in the 60-day trip log (crewCarData/trip_<car>_<time taken>, written by crew-access.html)
+  const t = Date.parse(d.trip.outAt || '');
+  if (db && !isNaN(t)) db.collection('crewCarData').doc('trip_' + key + '_' + t)
+    .set({ kind: 'trip', car: key, by: d.trip.by || null, outAt: d.trip.outAt, backAt: at, returnedBy: '(marked in app)' }, { merge: true })
+    .catch(e => console.log('Trip log failed:', e));
 }
 function markDamageHandled(key) {
   const d = carData(key);
@@ -7346,6 +7390,7 @@ function renderCarDetail(el, key) {
         `<button class="${tab===k?'on':''}" onclick="S.carTab='${k}';renderCarDetail(document.getElementById('content'),'${key}')">${l}${dot(a)}</button>`).join('')}
     </div></div>
     ${tab==='service'?servicePane:tab==='papers'?papersPane:statusPane}
+    ${nfcLinkHtml(key)}
     ${customCarAdminHtml(key)}
     <div style="height:80px"></div>`;
 }
